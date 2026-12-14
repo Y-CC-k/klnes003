@@ -158,7 +158,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getDatabase, ref, set, update, onValue, serverTimestamp, onDisconnect, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getDatabase, ref, set, update, get, onValue, serverTimestamp, onDisconnect, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     // =========================================================================
     // Firebase 設定檔
@@ -332,6 +332,23 @@
         lastPlayers = snap.val() || {};
         renderPlayers();
       });
+
+      // 主持人第一次進場：先把進場前已離線的參賽者一律清掉離場（寫入 hostEnteredAt 後不再重複執行）
+      if (isHost) {
+        (async () => {
+          try {
+            const snap = await get(roomRef);
+            const roomData = snap.val() || {};
+            if (!roomData.hostEnteredAt) {
+              const players = roomData.players || {};
+              const updates = {};
+              Object.keys(players).forEach((id) => { if (!players[id].online) updates[id] = null; });
+              if (Object.keys(updates).length) await update(playersRef, updates);
+              await update(roomRef, { hostEnteredAt: serverTimestamp() });
+            }
+          } catch (e) { console.error('主持人進場清離線者失敗:', e); }
+        })();
+      }
     }
 
     // ---------- 清場離場（只有主持人結束活動才會觸發） ----------
@@ -579,7 +596,7 @@
       if (!isHost) return;
       if (!confirm('確定結束活動並清場？所有人將離場，積分與搶答資料會被清除，無法復原。')) return;
       await set(playersRef, null);
-      await update(roomRef, { state: 'locked', question: '', qCounter: 0, buzzers: null, picking: null, clearedAt: serverTimestamp() });
+      await update(roomRef, { state: 'locked', question: '', qCounter: 0, buzzers: null, picking: null, hostEnteredAt: null, clearedAt: serverTimestamp() });
     });
 
     async function submitCustomQuestion() {
