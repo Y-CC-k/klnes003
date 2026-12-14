@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>50人大型活動即時搶答系統</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
+    body { margin: 0; background: #0f172a; color: #fff; display: flex; flex-direction: column; min-height: 100vh; }
+
+    /* 登入大廳 */
+    #login-screen { display: flex; flex-direction: column; justify-content: center; align-items: center; flex: 1; padding: 20px; }
+    .card { background: #1e293b; padding: 25px; border-radius: 16px; width: 100%; max-width: 380px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid #334155; }
+    input { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 16px; text-align: center; }
+    .btn { width: 100%; padding: 14px; margin-top: 10px; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.15s; color: white; }
+    .btn:hover { filter: brightness(1.15); }
+    .btn:active { transform: scale(0.98); }
+    .btn-host { background: #e11d48; }
+    .btn-player { background: #2563eb; }
+
+    /* 主遊戲畫面 */
+    #game-screen { display: none; flex-direction: column; flex: 1; max-width: 1180px; width: 100%; margin: 0 auto; padding: 15px; }
+    .header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 12px 16px; border-radius: 12px; margin-bottom: 12px; border: 1px solid #334155; }
+
+    /* 題目區 */
+    .question-box { background: #1e293b; padding: 18px; border-radius: 12px; text-align: center; margin-bottom: 15px; border: 1px solid #334155; }
+    .question-text { font-size: 22px; font-weight: bold; color: #f8fafc; min-height: 32px; }
+
+    /* 參賽者巨無霸搶答按鈕 */
+    #player-area { display: none; flex-direction: column; align-items: center; margin-bottom: 15px; }
+    #buzz-btn {
+      width: 100%; height: 220px; border-radius: 24px; border: none; font-size: 30px; font-weight: 900;
+      cursor: pointer; transition: transform 0.08s; color: white; box-shadow: 0 10px 0 rgba(0,0,0,0.4);
+      -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    }
+    #buzz-btn:active { transform: translateY(5px); }
+    .state-locked { background: #475569; cursor: not-allowed !important; }
+    .state-open { background: #16a34a; animation: pulse 1.2s infinite; }
+    .state-buzzed { background: #eab308; color: #000 !important; }
+    .state-full { background: #64748b; cursor: not-allowed !important; }
+    .state-penalty { background: #dc2626; cursor: not-allowed !important; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7); } 70% { box-shadow: 0 0 0 18px rgba(22, 163, 74, 0); } 100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); } }
+
+    /* 主持人控制台 */
+    #host-area { display: none; flex-direction: column; gap: 10px; margin-bottom: 15px; }
+    .host-controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .btn-next { background: #7c3aed; font-size: 15px; padding: 14px 8px; }
+    .btn-open { background: #16a34a; font-size: 15px; padding: 14px 8px; }
+    .btn-lock { background: #dc2626; font-size: 15px; padding: 14px 8px; }
+
+    /* 雙欄面板 */
+    .grid-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+    @media (max-width: 650px) { .grid-2col { grid-template-columns: 1fr; } }
+
+    /* 整體版面：左側參賽名單邊欄由頂到底（sticky 滿高、內部捲動）+ 右側主欄 */
+    .layout-main { display: flex; gap: 15px; align-items: stretch; width: 100%; }
+    .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .roster-panel { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; position: sticky; top: 15px; height: calc(100vh - 30px); }
+    @media (max-width: 850px) {
+      .layout-main { flex-direction: column; }
+      .roster-panel { width: auto; position: static; height: auto; }
+      .roster-scroll { max-height: 300px; min-height: 120px; }
+    }
+    .panel { background: #1e293b; padding: 15px; border-radius: 12px; border: 1px solid #334155; }
+    .panel h3 { margin: 0 0 10px 0; font-size: 15px; color: #94a3b8; border-bottom: 1px solid #334155; padding-bottom: 8px; display: flex; justify-content: space-between; }
+
+    .list-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: #0f172a; border-radius: 8px; margin-bottom: 6px; font-size: 14px; }
+    .list-item .who { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+    .list-item .who .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rank-badge { font-weight: 900; color: #38bdf8; min-width: 22px; text-align: center; }
+    .rank-1 { border: 2px solid #eab308; background: rgba(234, 179, 8, 0.15); }
+    .score-num { font-weight: 900; color: #4ade80; }
+    .score-btns button { padding: 4px 8px; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; margin-left: 4px; }
+    .btn-plus { background: #22c55e; color: #000; }
+    .btn-minus { background: #ef4444; color: #fff; }
+    .offline { opacity: 0.45; }
+    .roster-scroll { flex: 1; overflow-y: auto; min-height: 260px; }
+    /* 亂數點選閃動 */
+    @keyframes pickflash { 0%, 100% { background: #0f172a; } 50% { background: rgba(234, 179, 8, 0.5); box-shadow: 0 0 0 2px #eab308 inset; } }
+    .pick-flashing { animation: pickflash 0.45s infinite; }
+    .dot-online { color: #4ade80; font-size: 11px; white-space: nowrap; }
+    .dot-offline { color: #64748b; font-size: 11px; white-space: nowrap; }
+    .empty-hint { color: #64748b; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+  <!-- 1. 登入大廳 -->
+  <div id="login-screen">
+    <div class="card">
+      <h2 style="margin-top:0;">🏟️ 50人大型活動搶答系統</h2>
+      <p style="font-size: 13px; color: #94a3b8;">內建前 3 名自動截斷防爆量 &amp; Top 10 排行榜</p>
+      <input type="text" id="room-input" placeholder="活動房間代碼 (例: PARTY50)" value="PARTY50" />
+      <input type="text" id="name-input" placeholder="輸入你的大名 / 桌號" maxlength="12" />
+      <button class="btn btn-player" id="join-player-btn">🙋 參賽者入場</button>
+      <button class="btn btn-host" id="join-host-btn">👑 主持人控制台</button>
+    </div>
+  </div>
+
+  <!-- 2. 主遊戲畫面 -->
+  <div id="game-screen">
+    <div class="layout-main">
+      <!-- 左側邊欄：參賽人員名單（由頂到底，獨立捲動） -->
+      <aside class="panel roster-panel">
+        <h3><span>👥 參賽人員名單</span><span>共 <b id="roster-count" style="color:#4ade80;">0</b> 人</span></h3>
+        <div id="roster-list" class="roster-scroll"><div class="empty-hint">尚無參賽者入場</div></div>
+      </aside>
+
+      <div class="main-col">
+    <div class="header">
+      <div>房號: <b id="disp-room" style="color:#38bdf8;">---</b> ｜ <b id="disp-role">---</b></div>
+      <div style="font-size: 14px; font-weight: bold;" id="status-badge">等待開始</div>
+    </div>
+
+    <div class="question-box">
+      <div style="font-size: 12px; color: #94a3b8; margin-bottom: 4px;" id="q-counter">題目準備區</div>
+      <div class="question-text" id="disp-question">等待主持人出題...</div>
+    </div>
+
+    <!-- 主持人控制台 -->
+    <div id="host-area">
+      <div style="display: flex; gap: 8px;">
+        <input type="text" id="question-input" placeholder="手動輸入自訂題目..." style="margin:0; text-align:left;" />
+        <button class="btn btn-player" id="update-q-btn" style="width: auto; margin:0; white-space:nowrap;">送出題目</button>
+      </div>
+      <div class="host-controls">
+        <button class="btn btn-next" id="host-next-btn">⏭️ 題庫下一題+開放</button>
+        <button class="btn btn-open" id="host-open-btn">🔓 僅開放搶答</button>
+        <button class="btn btn-lock" id="host-lock-btn">🔒 強制鎖定</button>
+      </div>
+      <button class="btn" id="host-random-btn" style="background:#d97706; margin:0; font-size:15px;">🎲 亂數點選 3 位參賽者回答</button>
+      <button class="btn" id="host-clear-btn" style="background:#7f1d1d; border:1px solid #ef4444; margin:0; font-size:14px;">🧹 結束活動並清場（全員離場、清除積分）</button>
+    </div>
+
+    <!-- 參賽者大按鈕 -->
+    <div id="player-area">
+      <button id="buzz-btn" class="state-locked">🔒 等待主持人開放</button>
+      <div style="font-size:12px; color:#64748b; margin-top:8px;">⚠️ 開放前搶按視為犯規，將冷卻 3 秒</div>
+    </div>
+
+    <!-- 下方雙欄（主欄內）：搶答手速榜 + 積分榜 -->
+    <div class="grid-2col">
+      <div class="panel">
+        <h3><span>⚡ 搶答手速榜 (限前 3 名)</span><span style="color:#eab308;">滿3人自動截斷</span></h3>
+        <div id="buzz-list"><div class="empty-hint">尚無人搶答</div></div>
+      </div>
+
+      <div class="panel">
+        <h3><span>🏆 總積分榜 (顯示前 10 名)</span><span>在線: <b id="player-count" style="color:#4ade80;">0</b> 人</span></h3>
+        <input type="text" id="search-player" placeholder="🔍 搜尋玩家暱稱給分..." style="padding: 6px; font-size: 13px; margin-bottom: 8px; display: none;" />
+        <div id="score-list"></div>
+      </div>
+    </div>
+      </div><!-- /main-col -->
+    </div><!-- /layout-main -->
+  </div><!-- /game-screen -->
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, update, onValue, serverTimestamp, onDisconnect, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // =========================================================================
+    // Firebase 設定檔
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyCUXXNAWOPs1t0Oxl5H4uHBljnY4gomshU",
+      authDomain: "klnes-a22f1.firebaseapp.com",
+      databaseURL: "https://klnes-a22f1-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "klnes-a22f1",
+      storageBucket: "klnes-a22f1.firebasestorage.app",
+      messagingSenderId: "763557290875",
+      appId: "1:763557290875:web:7355530e7e3b075922d3de",
+      measurementId: "G-8L2JXLM3GS"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // 內建預設題庫（主持人可按「題庫下一題」直接輪播，可自行修改內容）
+    const PRESET_QUESTIONS = [
+      "第 1 題：台灣最高的山峰是哪一座？",
+      "第 2 題：冷知識：章魚總共有幾顆心臟？（答案：3顆）",
+      "第 3 題：請問「一打」加上「半打」總共有幾個？",
+      "第 4 題：太陽系中體積最大的行星是哪一顆？",
+      "第 5 題：請搶答說出現場主持人今天穿什麼顏色的衣服！"
+    ];
+    let qIndex = 0;
+
+    // 音效合成器（在第一次點擊時才建立，避免瀏覽器阻擋自動播放）
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) {
+        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 不支援音效時靜默 */ }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {}); // 自動重連時無點擊手勢，靜默處理
+      return audioCtx;
+    }
+    function playSound(type) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const t = ctx.currentTime;
+      if (type === 'buzz') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(880, t);
+        osc.frequency.exponentialRampToValueAtTime(1320, t + 0.12);
+        gain.gain.setValueAtTime(0.4, t);
+        gain.gain.exponentialRampToValueAtTime(0.01, t + 0.3);
+        osc.start(); osc.stop(t + 0.3);
+      } else if (type === 'open') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, t);
+        gain.gain.setValueAtTime(0.2, t);
+        gain.gain.exponentialRampToValueAtTime(0.01, t + 0.15);
+        osc.start(); osc.stop(t + 0.15);
+      } else if (type === 'error') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(150, t);
+        gain.gain.setValueAtTime(0.25, t);
+        gain.gain.exponentialRampToValueAtTime(0.01, t + 0.25);
+        osc.start(); osc.stop(t + 0.25);
+      }
+    }
+
+    // ---------- 狀態變數 ----------
+    let roomId = "";
+    let roomRef = null;
+    let playersRef = null;
+    // 重新整理不登出：身分（房號/暱稱/角色/玩家ID）存在 sessionStorage（分頁層級，同分頁刷新自動回房，不同分頁/裝置互不干擾）
+    const SESSION_KEY = 'buzzer-session-v1';
+    function loadSession() { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch (e) { return null; } }
+    const savedSession = loadSession();
+    let myId = (savedSession && savedSession.myId) || "p_" + Math.random().toString(36).substring(2, 9);
+    let myName = "";
+    let isHost = false;
+    let joined = false;
+
+    let currentState = "locked";      // locked | open
+    let lastBuzzers = {};             // 最新搶答者 { id: {name, ts, via?} }
+    let lastPicking = null;           // 亂數點選進行中 { ids: [...], ts } 或 null
+    let lastPlayers = {};             // 最新玩家名單 { id: {name, score, online, isHost} }
+    let lastQCounter = 0;
+    let penaltyUntil = 0;             // 搶跑犯規冷卻結束時間 (ms)
+    if (savedSession && typeof savedSession.qIndex === 'number') qIndex = savedSession.qIndex; // 主持人題目進度也續用
+
+    // 清場（結束活動）相關狀態
+    let sessionSavedAt = (savedSession && savedSession.savedAt) || 0;
+    let baselineClearedAt = null;
+    let firstRoomRender = true;
+    let isExiting = false;
+    let offRoom = null;
+    let offPlayers = null;
+    let myPlayerRef = null;
+    function saveSession() {
+      if (!joined) return;
+      sessionSavedAt = Date.now();
+      try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomId, myName, myId, isHost, qIndex, savedAt: sessionSavedAt })); } catch (e) {}
+    }
+
+    const $ = (id) => document.getElementById(id);
+    const buzzBtn = $('buzz-btn');
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+    // Firebase 路徑不允許 . # $ [ ] / ，房號自動清洗
+    function sanitizeRoom(id) {
+      return (id || "PARTY50").trim().replace(/[.#$[\]/]/g, "_").slice(0, 32) || "PARTY50";
+    }
+
+    // ---------- 入場 ----------
+    $('join-player-btn').addEventListener('click', () => enterRoom(false));
+    $('join-host-btn').addEventListener('click', () => enterRoom(true));
+    [$('room-input'), $('name-input')].forEach((el) =>
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterRoom(false); })
+    );
+
+    async function enterRoom(asHost, identity = null) {
+      if (joined) return;
+      if (!identity) ensureAudio(); // 利用點擊手勢解鎖音效（自動重連時無手勢，跳過）
+
+      roomId = sanitizeRoom(identity?.roomId || $('room-input').value);
+      myName = (identity?.myName || $('name-input').value.trim() || (asHost ? "主持人" : "玩家_" + Math.floor(Math.random() * 999))).slice(0, 12);
+      isHost = identity ? !!identity.isHost : asHost;
+      joined = true;
+      isExiting = false;
+      firstRoomRender = true;
+      baselineClearedAt = null;
+
+      roomRef = ref(db, `rooms/${roomId}`);
+      playersRef = ref(db, `rooms/${roomId}/players`);
+
+      $('login-screen').style.display = 'none';
+      $('game-screen').style.display = 'flex';
+      $('disp-room').innerText = roomId;
+      $('disp-role').innerText = isHost ? "👑 主持人" : `🙋 ${myName}`;
+
+      if (isHost) {
+        $('host-area').style.display = 'flex';
+        $('search-player').style.display = 'block';
+      } else {
+        $('player-area').style.display = 'flex';
+      }
+
+      // 登記玩家（用 update 保留可能已存在的分數），離線時自動標記
+      // 主持人只是管理者，不登記為玩家，避免出現在排行榜上
+      try {
+        if (!isHost) {
+          myPlayerRef = ref(db, `rooms/${roomId}/players/${myId}`);
+          await update(myPlayerRef, {
+            name: myName, online: true, isHost: false, ts: serverTimestamp()
+          });
+          onDisconnect(myPlayerRef).update({ online: false });
+        }
+        saveSession(); // 存下身分：重新整理後自動回到同一房間，積分也保留（同一 myId）
+      } catch (err) {
+        console.error(err);
+        if (!identity) alert("無法連線到 Firebase，請確認 Realtime Database 已建立且規則允許讀寫。");
+      }
+
+      // 監聽房間狀態（題目 / 開放鎖定 / 搶答 / 清場）
+      offRoom = onValue(roomRef, (snap) => renderRoom(snap.val() || {}));
+      // 監聽玩家與積分
+      offPlayers = onValue(playersRef, (snap) => {
+        lastPlayers = snap.val() || {};
+        renderPlayers();
+      });
+    }
+
+    // ---------- 清場離場（只有主持人結束活動才會觸發） ----------
+    function exitToLogin() {
+      if (isExiting) return;
+      isExiting = true;
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+      try { if (offRoom) offRoom(); } catch (e) {}
+      try { if (offPlayers) offPlayers(); } catch (e) {}
+      if (myPlayerRef) { try { onDisconnect(myPlayerRef).cancel(); } catch (e) {} myPlayerRef = null; }
+      joined = false;
+      isHost = false;
+      currentState = 'locked';
+      lastBuzzers = {};
+      lastPicking = null;
+      lastPlayers = {};
+      lastQCounter = 0;
+      penaltyUntil = 0;
+      sessionSavedAt = 0;
+
+      $('game-screen').style.display = 'none';
+      $('login-screen').style.display = 'flex';
+      $('host-area').style.display = 'none';
+      $('player-area').style.display = 'none';
+      $('search-player').style.display = 'none';
+      $('disp-room').innerText = '---';
+      $('disp-role').innerText = '---';
+      $('status-badge').innerText = '等待開始';
+      $('status-badge').style.color = '#fff';
+      $('q-counter').textContent = '題目準備區';
+      $('disp-question').textContent = '等待主持人出題...';
+      $('buzz-list').innerHTML = '<div class="empty-hint">尚無人搶答</div>';
+      $('score-list').innerHTML = '';
+      $('player-count').innerText = '0';
+      $('roster-list').innerHTML = '<div class="empty-hint">尚無參賽者入場</div>';
+      $('roster-count').innerText = '0';
+      buzzBtn.className = 'state-locked';
+      buzzBtn.disabled = false;
+      buzzBtn.innerText = '🔒 等待主持人開放';
+      // 登入欄位預填上次房號與暱稱，方便下一場直接入場
+      $('room-input').value = roomId;
+      $('name-input').value = myName;
+    }
+
+    // ---------- 房間渲染 ----------
+    function renderRoom(room) {
+      // 主持人清場偵測：活動中被清場、或離線期間房間已被清場 → 離場回登入畫面
+      const clearedAt = room.clearedAt || 0;
+      if (firstRoomRender) {
+        firstRoomRender = false;
+        baselineClearedAt = clearedAt;
+        if (clearedAt && sessionSavedAt && clearedAt > sessionSavedAt) { exitToLogin(); return; }
+      } else if (clearedAt && clearedAt !== baselineClearedAt) {
+        exitToLogin(); return;
+      }
+      const prevState = currentState;
+      currentState = (room.state === 'open') ? 'open' : 'locked';
+      lastBuzzers = room.buzzers || {};
+      lastPicking = room.picking || null;
+      lastQCounter = room.qCounter || 0;
+
+      $('disp-question').textContent = room.question || "等待主持人出題...";
+      $('q-counter').textContent = lastQCounter > 0 ? `第 ${lastQCounter} 題` : "題目準備區";
+
+      const badge = $('status-badge');
+      if (currentState === 'open') {
+        badge.innerText = "🟢 搶答開放中";
+        badge.style.color = "#4ade80";
+        if (prevState !== 'open' && joined) playSound('open'); // 開放鈴聲
+      } else {
+        badge.innerText = "🔒 等待中";
+        badge.style.color = "#94a3b8";
+      }
+
+      const randomBtn = $('host-random-btn');
+      if (randomBtn) {
+        randomBtn.disabled = !!lastPicking;
+        randomBtn.innerText = lastPicking ? '🎲 點選中…' : '🎲 亂數點選 3 位參賽者回答';
+      }
+      renderPlayers(); // 同步左側名單的點選閃動高亮
+      renderBuzzList();
+      updateBuzzButton();
+    }
+
+    function sortedBuzzers() {
+      return Object.entries(lastBuzzers)
+        .map(([id, b]) => ({ id, name: b.name || "玩家", ts: b.ts || 0, via: b.via || '' }))
+        .sort((a, b) => a.ts - b.ts);
+    }
+
+    function myBuzzRank() {
+      const idx = sortedBuzzers().findIndex((b) => b.id === myId);
+      return idx === -1 ? 0 : idx + 1;
+    }
+
+    function renderBuzzList() {
+      const list = sortedBuzzers().slice(0, 3);
+      const el = $('buzz-list');
+      if (!list.length) {
+        el.innerHTML = '<div class="empty-hint">尚無人搶答</div>';
+        return;
+      }
+      el.innerHTML = list.map((b, i) => `
+        <div class="list-item ${i === 0 ? 'rank-1' : ''}">
+          <span class="who"><span class="rank-badge">${i + 1}</span><span class="nm">${i === 0 ? '👑 ' : ''}${b.via === 'random' ? '<span style="font-size:11px; color:#fbbf24;">🎲亂數</span> ' : ''}${escapeHtml(b.name)}</span></span>
+          <span style="color:#94a3b8; font-size:12px;">${new Date(b.ts).toLocaleTimeString('zh-TW', { hour12: false })}</span>
+        </div>`).join('');
+    }
+
+    // ---------- 參賽者搶答按鈕狀態 ----------
+    function updateBuzzButton() {
+      if (isHost) return;
+      const now = Date.now();
+      const rank = myBuzzRank();
+      const full = Object.keys(lastBuzzers).length >= 3;
+
+      buzzBtn.classList.remove('state-locked', 'state-open', 'state-buzzed', 'state-full', 'state-penalty');
+
+      if (now < penaltyUntil) {
+        buzzBtn.classList.add('state-penalty');
+        buzzBtn.disabled = true;
+        buzzBtn.innerText = `❌ 搶跑犯規！冷卻 ${Math.ceil((penaltyUntil - now) / 1000)} 秒`;
+      } else if (rank > 0) {
+        buzzBtn.classList.add('state-buzzed');
+        buzzBtn.disabled = true;
+        buzzBtn.innerText = (lastBuzzers[myId] && lastBuzzers[myId].via === 'random')
+          ? `🎲 被亂數點選！你是第 ${rank} 位回答者`
+          : `⚡ 你是第 ${rank} 名！等待主持人判定`;
+      } else if (full) {
+        buzzBtn.classList.add('state-full');
+        buzzBtn.disabled = true;
+        buzzBtn.innerText = "⛔ 前 3 名已滿，手速太慢囉";
+      } else if (currentState === 'open') {
+        buzzBtn.classList.add('state-open');
+        buzzBtn.disabled = false;
+        buzzBtn.innerText = "🖐️ 搶答！";
+      } else {
+        buzzBtn.classList.add('state-locked');
+        buzzBtn.disabled = false; // 保持可點：鎖定時搶按 = 犯規冷卻
+        buzzBtn.innerText = "🔒 等待主持人開放";
+      }
+    }
+
+    // 犯規冷卻倒數刷新
+    setInterval(() => {
+      if (!joined || isHost) return;
+      if (Date.now() < penaltyUntil) updateBuzzButton();
+      else if (penaltyUntil !== 0) { penaltyUntil = 0; updateBuzzButton(); }
+    }, 250);
+
+    // ---------- 搶答（交易確保全場只有前 3 名能進榜） ----------
+    buzzBtn.addEventListener('click', async () => {
+      if (!joined || isHost) return;
+      ensureAudio();
+      if (Date.now() < penaltyUntil) return;
+      if (lastBuzzers[myId]) return;
+
+      // 鎖定中搶按 → 犯規冷卻 3 秒
+      if (currentState !== 'open') {
+        penaltyUntil = Date.now() + 3000;
+        playSound('error');
+        updateBuzzButton();
+        return;
+      }
+      if (Object.keys(lastBuzzers).length >= 3) return; // 滿了就不送出交易
+
+      const attemptTs = Date.now();
+      try {
+        const result = await runTransaction(roomRef, (room) => {
+          if (!room) room = { state: 'locked', question: '', qCounter: 0, buzzers: {}, players: {} };
+          if (room.state !== 'open') return;                 // 交易瞬間已鎖定 → 放棄
+          room.buzzers = room.buzzers || {};
+          if (room.buzzers[myId]) return;                    // 自己已進榜 → 放棄重複寫入
+          if (Object.keys(room.buzzers).length >= 3) return; // 已滿 3 人 → 放棄
+          room.buzzers[myId] = { name: myName, ts: attemptTs };
+          return room;
+        });
+        const val = result.snapshot.val();
+        if (val && val.buzzers && val.buzzers[myId] && val.buzzers[myId].ts === attemptTs) {
+          playSound('buzz'); // 只有真的進前 3 名才響
+        }
+      } catch (err) {
+        console.error('搶答交易失敗:', err);
+      }
+    });
+
+    // ---------- 主持人控制台 ----------
+    $('host-next-btn').addEventListener('click', async () => {
+      if (!isHost) return;
+      ensureAudio(); playSound('open');
+      const question = PRESET_QUESTIONS[qIndex % PRESET_QUESTIONS.length];
+      qIndex++;
+      saveSession(); // 主持人刷新後題目進度不中斷
+      // 下一題：換題 + 清空搶答榜 + 立刻開放
+      await update(roomRef, { question, state: 'open', qCounter: lastQCounter + 1, picking: null });
+      await set(ref(db, `rooms/${roomId}/buzzers`), {});
+    });
+
+    $('host-open-btn').addEventListener('click', async () => {
+      if (!isHost) return;
+      ensureAudio(); playSound('open');
+      await update(roomRef, { state: 'open' }); // 僅開放，保留本題已搶答名單
+    });
+
+    $('host-lock-btn').addEventListener('click', async () => {
+      if (!isHost) return;
+      await update(roomRef, { state: 'locked' });
+    });
+
+    // 亂數點選 3 位參賽者回答：先在左側名單閃動選中者，接著呈現在搶答手速榜（via:'random'）
+    $('host-random-btn').addEventListener('click', async () => {
+      if (!isHost || lastPicking) return;
+      const candidates = Object.entries(lastPlayers)
+        .filter(([, p]) => p.online && p.name && !p.isHost)
+        .map(([id, p]) => ({ id, name: p.name }));
+      if (!candidates.length) { alert('尚無在線參賽者可點選'); return; }
+      // Fisher-Yates 洗牌，取前 3 位（在線不足 3 位就全選）
+      for (let i = candidates.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+      }
+      const chosen = candidates.slice(0, 3);
+      // 階段一：鎖定搶答 + 清空手速榜 + 在名單閃動被選中的人（所有畫面同步）
+      await update(roomRef, { state: 'locked', buzzers: null, picking: { ids: chosen.map((c) => c.id), ts: Date.now() } });
+      await new Promise((r) => setTimeout(r, 2600));
+      // 階段二：閃動結束，把 3 人依點選順序呈現在手速榜
+      const buzzers = {};
+      chosen.forEach((c, i) => { buzzers[c.id] = { name: c.name, ts: Date.now() + i, via: 'random' }; });
+      await update(roomRef, { buzzers, picking: null });
+    });
+
+    // 結束活動並清場：刪玩家與搶答資料、標記 clearedAt；所有人（含主持人）監聽到後自動離場
+    $('host-clear-btn').addEventListener('click', async () => {
+      if (!isHost) return;
+      if (!confirm('確定結束活動並清場？所有人將離場，積分與搶答資料會被清除，無法復原。')) return;
+      await set(playersRef, null);
+      await update(roomRef, { state: 'locked', question: '', qCounter: 0, buzzers: null, picking: null, clearedAt: serverTimestamp() });
+    });
+
+    async function submitCustomQuestion() {
+      if (!isHost) return;
+      const q = $('question-input').value.trim();
+      if (!q) { $('question-input').focus(); return; }
+      // 送出自訂題目：換題 + 清空搶答榜 + 先鎖定，等主持人按「開放」才開始搶答
+      await update(roomRef, { question: q, state: 'locked', qCounter: lastQCounter + 1, picking: null });
+      await set(ref(db, `rooms/${roomId}/buzzers`), {});
+      $('question-input').value = '';
+    }
+    $('update-q-btn').addEventListener('click', submitCustomQuestion);
+    $('question-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitCustomQuestion(); });
+
+    // ---------- 參賽人員名單（左側，全部參賽者） ----------
+    function renderRoster(all) {
+      $('roster-count').innerText = all.length;
+      const el = $('roster-list');
+      if (!all.length) {
+        el.innerHTML = '<div class="empty-hint">尚無參賽者入場</div>';
+        return;
+      }
+      el.innerHTML = all.map((p, i) => `
+        <div class="list-item${p.online ? '' : ' offline'}${lastPicking && lastPicking.ids && lastPicking.ids.includes(p.id) ? ' pick-flashing' : ''}">
+          <span class="who"><span class="rank-badge">${i + 1}</span><span class="nm">${escapeHtml(p.name)}</span></span>
+          <span style="display:flex; align-items:center; gap:8px;">
+            <span class="${p.online ? 'dot-online' : 'dot-offline'}">${p.online ? '● 在線' : '● 離線'}</span>
+            <span class="score-num">${p.score}</span>
+          </span>
+        </div>`).join('');
+    }
+
+    // ---------- 積分榜渲染（Top 10） ----------
+    $('search-player').addEventListener('input', renderPlayers);
+
+    function renderPlayers() {
+      const query = ($('search-player').value || '').trim().toLowerCase();
+      const all = Object.entries(lastPlayers)
+        .map(([id, p]) => ({ id, name: p.name || '', score: p.score || 0, online: !!p.online, host: !!p.isHost }))
+        .filter((p) => p.name && !p.host) // 濾掉主持人與無名殘缺資料（例如房間遭刪後 onDisconnect 回寫的空節點）
+        .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+
+      // 在線人數：只算參賽者（不含主持人）
+      $('player-count').innerText = all.filter((p) => p.online && !p.host).length;
+      renderRoster(all); // 左側參賽人員名單（全部，不截斷 Top 10）
+
+      // 搜尋時顯示所有符合者（主持人找人給分用），否則顯示前 10 名
+      let shown = query
+        ? all.filter((p) => p.name.toLowerCase().includes(query))
+        : all.slice(0, 10);
+
+      const el = $('score-list');
+      if (!shown.length) {
+        el.innerHTML = `<div class="empty-hint">${query ? '找不到符合的玩家' : '尚無玩家入場'}</div>`;
+        return;
+      }
+      el.innerHTML = shown.map((p) => {
+        const rank = all.findIndex((x) => x.id === p.id) + 1;
+        const crown = (rank === 1 && p.score > 0) ? '👑 ' : '';
+        const hostBadge = p.host ? ' <span style="font-size:11px; color:#f472b6;">主持人</span>' : '';
+        const off = p.online ? '' : ' offline';
+        const btns = isHost
+          ? `<span class="score-btns">
+               <button class="btn-plus" data-pid="${escapeHtml(p.id)}" data-delta="10">+10</button>
+               <button class="btn-minus" data-pid="${escapeHtml(p.id)}" data-delta="-10">−10</button>
+             </span>`
+          : '';
+        return `
+          <div class="list-item ${rank === 1 && p.score > 0 ? 'rank-1' : ''}${off}">
+            <span class="who"><span class="rank-badge">${rank}</span><span class="nm">${crown}${escapeHtml(p.name)}${hostBadge}</span></span>
+            <span style="display:flex; align-items:center; gap:6px;">
+              <span class="score-num">${p.score}</span>${btns}
+            </span>
+          </div>`;
+      }).join('');
+    }
+
+    // 主持人給分（交易寫入，分數不低於 0）
+    $('score-list').addEventListener('click', async (e) => {
+      if (!isHost) return;
+      const btn = e.target.closest('button[data-pid]');
+      if (!btn) return;
+      const pid = btn.dataset.pid;
+      const delta = parseInt(btn.dataset.delta, 10);
+      try {
+        await runTransaction(ref(db, `rooms/${roomId}/players/${pid}/score`),
+          (cur) => Math.max(0, (cur || 0) + delta));
+      } catch (err) {
+        console.error('給分失敗:', err);
+      }
+    });
+
+    // 重新整理不登出：有存過身分就自動回到原房間（只有主持人清場才會真的離場）
+    if (savedSession && savedSession.roomId && savedSession.myName) {
+      enterRoom(!!savedSession.isHost, savedSession);
+    }
+  </script>
+</body>
+</html>
