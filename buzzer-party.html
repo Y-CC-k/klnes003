@@ -129,6 +129,7 @@
         <button class="btn btn-lock" id="host-lock-btn">🔒 強制鎖定</button>
       </div>
       <button class="btn" id="host-random-btn" style="background:#d97706; margin:0; font-size:15px;">🎲 亂數點選 3 位參賽者回答</button>
+      <button class="btn" id="host-reset-score-btn" style="background:#0369a1; margin:0; font-size:14px;">🔄 新場次重置積分（保留玩家、積分歸零）</button>
       <button class="btn" id="host-clear-btn" style="background:#7f1d1d; border:1px solid #ef4444; margin:0; font-size:14px;">🧹 結束活動並清場（全員離場、清除積分）</button>
     </div>
 
@@ -146,7 +147,7 @@
       </div>
 
       <div class="panel">
-        <h3><span>🏆 總積分榜 (顯示前 10 名)</span><span>在線: <b id="player-count" style="color:#4ade80;">0</b> 人</span></h3>
+        <h3><span>🏆 積分排行（當次 · 前 10 名）</span><span>在線: <b id="player-count" style="color:#4ade80;">0</b> 人</span></h3>
         <input type="text" id="search-player" placeholder="🔍 搜尋玩家暱稱給分..." style="padding: 6px; font-size: 13px; margin-bottom: 8px; display: none;" />
         <div id="score-list"></div>
       </div>
@@ -559,6 +560,17 @@
       const buzzers = {};
       chosen.forEach((c, i) => { buzzers[c.id] = { name: c.name, ts: Date.now() + i, via: 'random' }; });
       await update(roomRef, { buzzers, picking: null });
+    });
+
+    // 新場次清零：保留所有玩家（不用離場），積分全部歸零重新排行；搶答紀錄與題目一併重置
+    $('host-reset-score-btn').addEventListener('click', async () => {
+      if (!isHost) return;
+      if (!confirm('開始新場次？所有玩家積分將歸零重新排行、搶答紀錄與題目會重置，玩家不用離場。')) return;
+      const updates = { state: 'locked', question: '', qCounter: 0, buzzers: null, picking: null, sessionStartedAt: serverTimestamp() };
+      Object.keys(lastPlayers).forEach((id) => { updates[`players/${id}/score`] = 0; });
+      await update(roomRef, updates);
+      qIndex = 0;
+      saveSession();
     });
 
     // 結束活動並清場：刪玩家與搶答資料、標記 clearedAt；所有人（含主持人）監聽到後自動離場
