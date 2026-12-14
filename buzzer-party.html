@@ -288,6 +288,7 @@
       roomId = sanitizeRoom(identity?.roomId || $('room-input').value);
       myName = (identity?.myName || $('name-input').value.trim() || (asHost ? "主持人" : "玩家_" + Math.floor(Math.random() * 999))).slice(0, 12);
       isHost = identity ? !!identity.isHost : asHost;
+      if (!isHost && myName === '主持人') myName = '參賽者_' + Math.floor(Math.random() * 999); // 「主持人」保留名稱，參賽名單不可用
       joined = true;
       isExiting = false;
       firstRoomRender = true;
@@ -618,7 +619,7 @@
       const query = ($('search-player').value || '').trim().toLowerCase();
       const all = Object.entries(lastPlayers)
         .map(([id, p]) => ({ id, name: p.name || '', score: p.score || 0, online: !!p.online, host: !!p.isHost }))
-        .filter((p) => p.name && !p.host) // 濾掉主持人與無名殘缺資料（例如房間遭刪後 onDisconnect 回寫的空節點）
+        .filter((p) => p.name && !p.host && p.name !== '主持人') // 濾掉主持人、保留名稱「主持人」與無名殘缺資料
         .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
 
       // 在線人數：只算參賽者（不含主持人）
