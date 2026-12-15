@@ -130,9 +130,11 @@
         <button class="btn btn-open" id="host-open-btn">🔓 僅開放搶答</button>
         <button class="btn btn-lock" id="host-lock-btn">🔒 強制鎖定</button>
       </div>
-      <button class="btn" id="host-random-btn" style="background:#d97706; margin:0; font-size:15px;">🎲 亂數點選 3 位參賽者回答</button>
-      <button class="btn" id="host-reset-score-btn" style="background:#0369a1; margin:0; font-size:14px;">🔄 新場次重置積分（保留玩家、積分歸零）</button>
-      <button class="btn" id="host-clear-btn" style="background:#7f1d1d; border:1px solid #ef4444; margin:0; font-size:14px;">🧹 結束活動並清場（全員離場、清除積分）</button>
+      <div class="host-controls">
+        <button class="btn" id="host-random-btn" style="background:#d97706; margin:0; padding:10px 6px; font-size:13px;">🎲 亂數點選3人</button>
+        <button class="btn" id="host-reset-score-btn" style="background:#0369a1; margin:0; padding:10px 6px; font-size:13px;">🔄 重置積分</button>
+        <button class="btn" id="host-clear-btn" style="background:#7f1d1d; border:1px solid #ef4444; margin:0; padding:10px 6px; font-size:13px;">🧹 結束清場</button>
+      </div>
       <div style="display: flex; gap: 8px;">
         <input type="text" id="clear-room-input" placeholder="輸入要清除的其他房號..." style="margin:0; text-align:left;" />
         <button class="btn" id="host-clear-room-btn" style="width: auto; margin:0; white-space:nowrap; background:#7f1d1d; border:1px solid #ef4444;">🗑️ 清除該房號</button>
@@ -484,7 +486,7 @@
       const randomBtn = $('host-random-btn');
       if (randomBtn) {
         randomBtn.disabled = !!lastPicking;
-        randomBtn.innerText = lastPicking ? '🎲 點選中…' : '🎲 亂數點選 3 位參賽者回答';
+        randomBtn.innerText = lastPicking ? '🎲 點選中…' : '🎲 亂數點選3人';
       }
       renderPlayers(); // 同步左側名單的點選閃動高亮
       renderBuzzList();
