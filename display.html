@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>活動大眾觀看畫面</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #fff; min-height: 100vh; padding: 22px 26px; }
+
+    .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+    .room-info { font-size: clamp(20px, 2.6vw, 34px); font-weight: 900; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    #disp-room { color: #38bdf8; }
+    .host-state { font-size: clamp(14px, 1.6vw, 20px); font-weight: 700; padding: 4px 14px; border-radius: 999px; background: #1e293b; border: 1px solid #334155; color: #94a3b8; }
+    .host-state.on { color: #fbbf24; border-color: #eab308; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .controls input { padding: 9px 12px; border-radius: 9px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 16px; width: 170px; text-align: center; text-transform: uppercase; }
+    .tbtn { padding: 9px 14px; border-radius: 9px; border: 1px solid #475569; background: #334155; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .tbtn:hover { filter: brightness(1.25); }
+
+    .status-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: clamp(16px, 2vw, 24px); font-weight: 800; }
+    #status-badge { padding: 8px 20px; border-radius: 999px; background: #1e293b; border: 1px solid #334155; color: #94a3b8; }
+    #status-badge.open { background: #16a34a; color: #fff; border-color: #22c55e; animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,0.6); } 70% { box-shadow: 0 0 0 16px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
+    #online-count { color: #4ade80; font-size: 1.3em; }
+
+    .question-box { background: #1e293b; border: 1px solid #334155; border-radius: 20px; padding: 34px 28px; text-align: center; margin-bottom: 18px; }
+    #q-counter { font-size: clamp(15px, 1.8vw, 22px); color: #94a3b8; font-weight: 700; margin-bottom: 10px; }
+    #disp-question { font-size: clamp(36px, 6vw, 82px); font-weight: 900; line-height: 1.25; min-height: 1.25em; word-break: break-word; }
+
+    @keyframes pickflash { 0%,100% { background: rgba(217,119,6,0.12); } 50% { background: rgba(217,119,6,0.4); } }
+    .picking-banner { text-align: center; font-size: clamp(26px, 4vw, 46px); font-weight: 900; color: #fbbf24; border: 2px solid #d97706; border-radius: 16px; padding: 14px; margin-bottom: 18px; animation: pickflash 0.5s infinite; }
+
+    .main-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+    .panel { background: #1e293b; border: 1px solid #334155; border-radius: 18px; padding: 20px; }
+    .panel h3 { margin: 0 0 16px; font-size: clamp(18px, 2.2vw, 28px); color: #94a3b8; border-bottom: 1px solid #334155; padding-bottom: 10px; }
+
+    .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    @media (max-width: 700px) { .slots { grid-template-columns: 1fr; } }
+    .slot { border: 2px dashed #475569; border-radius: 16px; padding: 24px 14px; text-align: center; min-height: 170px; display: flex; flex-direction: column; justify-content: center; }
+    .slot .rank { font-size: clamp(16px, 1.8vw, 22px); color: #38bdf8; font-weight: 900; }
+    .slot .name { font-size: clamp(28px, 3.6vw, 52px); font-weight: 900; margin-top: 10px; word-break: break-word; line-height: 1.2; }
+    .slot .tag { color: #fbbf24; font-weight: 800; font-size: clamp(15px, 1.8vw, 22px); margin-top: 8px; }
+    .slot .wait { color: #64748b; font-size: clamp(18px, 2vw, 26px); font-weight: 700; margin-top: 10px; }
+    .slot.filled { border: 3px solid #eab308; background: rgba(234,179,8,0.14); animation: pop 0.35s ease-out; }
+    @keyframes pop { 0% { transform: scale(0.85); opacity: 0.4; } 100% { transform: scale(1); opacity: 1; } }
+
+    .score-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #0f172a; border-radius: 12px; margin-bottom: 9px; font-size: clamp(20px, 2.2vw, 30px); font-weight: 800; }
+    .score-row.first { border: 2px solid #eab308; background: rgba(234,179,8,0.14); }
+    .score-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .score-row .sc { color: #4ade80; }
+    .empty-hint { color: #64748b; font-size: clamp(17px, 2vw, 24px); text-align: center; padding: 18px 0; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="room-info">🏟️ 房號 <span id="disp-room">---</span> <span id="host-state" class="host-state">等待主持人</span></div>
+    <div class="controls">
+      <input type="text" id="room-input" placeholder="房號" maxlength="32" />
+      <button class="tbtn" id="room-apply">套用房號</button>
+      <button class="tbtn" id="sound-btn">🔇 音效</button>
+      <button class="tbtn" id="fs-btn">⛶ 全屏</button>
+    </div>
+  </div>
+
+  <div class="status-row">
+    <div id="status-badge">🔒 等待中</div>
+    <div id="q-counter">活動準備中</div>
+    <div>👥 在線 <span id="online-count">0</span> 人</div>
+  </div>
+
+  <div class="question-box">
+    <div id="disp-question">等待主持人出題…</div>
+  </div>
+
+  <div id="picking-banner" class="picking-banner" style="display:none;">🎲 亂數點選中…</div>
+
+  <div class="main-grid">
+    <div class="panel">
+      <h3>⚡ 搶答 / 被點選名單</h3>
+      <div id="slots" class="slots"></div>
+    </div>
+
+    <div class="panel">
+      <h3>🏆 積分排行（當次）</h3>
+      <div id="score-list"><div class="empty-hint">尚無積分資料</div></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCUXXNAWOPs1t0Oxl5H4uHBljnY4gomshU",
+      authDomain: "klnes-a22f1.firebaseapp.com",
+      databaseURL: "https://klnes-a22f1-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "klnes-a22f1",
+      storageBucket: "klnes-a22f1.firebasestorage.app",
+      messagingSenderId: "763557290875",
+      appId: "1:763557290875:web:7355530e7e3b075922d3de",
+      measurementId: "G-8L2JXLM3GS"
+    };
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const $ = (id) => document.getElementById(id);
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function sanitizeRoom(id) {
+      const cleaned = (id || "PARTY50").trim().replace(/[.#$[\]/]/g, "_").slice(0, 32) || "PARTY50";
+      return cleaned === '_index' ? '_index_room' : cleaned;
+    }
+
+    let roomId = "";
+    let offRoom = null, offPlayers = null;
+    let prevState = 'locked';
+    let prevBuzzCount = 0;
+    let lastSlotSig = '';
+
+    // 音效（預設靜音，點按鈕開啟，避免瀏覽器自動播放限制）
+    let audioCtx = null, soundOn = false;
+    function playTone(type) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        const t = audioCtx.currentTime;
+        if (type === 'open') {
+          osc.type = 'sine'; osc.frequency.setValueAtTime(523.25, t);
+          gain.gain.setValueAtTime(0.18, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.2);
+          osc.start(); osc.stop(t + 0.2);
+        } else {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(880, t); osc.frequency.exponentialRampToValueAtTime(1320, t + 0.12);
+          gain.gain.setValueAtTime(0.35, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.3);
+          osc.start(); osc.stop(t + 0.3);
+        }
+      } catch (e) {}
+    }
+    $('sound-btn').addEventListener('click', () => {
+      soundOn = !soundOn;
+      $('sound-btn').innerText = soundOn ? '🔊 音效開' : '🔇 音效';
+      if (soundOn) playTone('open');
+    });
+    $('fs-btn').addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else document.documentElement.requestFullscreen?.().catch(() => {});
+    });
+
+    function renderSlots(buzz, picking) {
+      let html = '';
+      for (let i = 0; i < 3; i++) {
+        const b = buzz[i];
+        if (b) {
+          html += `<div class="slot filled"><div class="rank">第 ${i + 1} 名</div><div class="name">${i === 0 ? '👑 ' : ''}${escapeHtml(b.name)}</div>${b.via === 'random' ? '<div class="tag">🎲 亂數點選</div>' : ''}</div>`;
+        } else if (picking) {
+          html += `<div class="slot"><div class="rank">第 ${i + 1} 名</div><div class="wait">🎲 點選中…</div></div>`;
+        } else {
+          html += `<div class="slot"><div class="rank">第 ${i + 1} 名</div><div class="wait">等待中…</div></div>`;
+        }
+      }
+      $('slots').innerHTML = html;
+    }
+
+    function renderRoom(room) {
+      $('disp-question').textContent = room.question || '等待主持人出題…';
+      const qc = room.qCounter || 0;
+      $('q-counter').textContent = qc > 0 ? `第 ${qc} 題` : '活動準備中';
+
+      const hostOnline = !!(room.host && room.host.online);
+      const hs = $('host-state');
+      hs.innerText = hostOnline ? '👑 主持人在場' : '等待主持人';
+      hs.classList.toggle('on', hostOnline);
+
+      const buzz = Object.entries(room.buzzers || {})
+        .map(([id, b]) => ({ id, name: b.name || '玩家', ts: b.ts || 0, via: b.via || '' }))
+        .sort((a, b) => a.ts - b.ts).slice(0, 3);
+      const picking = room.picking || null;
+      $('picking-banner').style.display = picking ? 'block' : 'none';
+
+      const state = room.state === 'open' ? 'open' : 'locked';
+      const badge = $('status-badge');
+      if (picking) { badge.innerText = '🎲 亂數點選中…'; badge.classList.remove('open'); }
+      else if (state === 'open') { badge.innerText = '🟢 搶答開放中'; badge.classList.add('open'); }
+      else if (buzz.length >= 3) { badge.innerText = '⛔ 本題名額已滿'; badge.classList.remove('open'); }
+      else { badge.innerText = '🔒 等待中'; badge.classList.remove('open'); }
+
+      const sig = buzz.map((b) => `${b.id}:${b.ts}`).join('|') + (picking ? '|P' + (picking.ts || '') : '');
+      if (sig !== lastSlotSig) { lastSlotSig = sig; renderSlots(buzz, picking); }
+
+      if (state === 'open' && prevState !== 'open') playTone('open');
+      if (buzz.length > prevBuzzCount) playTone('buzz');
+      prevState = state;
+      prevBuzzCount = buzz.length;
+    }
+
+    function renderPlayers(players) {
+      const all = Object.entries(players || {})
+        .map(([id, p]) => ({ id, name: p.name || '', score: p.score || 0, online: !!p.online, host: !!p.isHost }))
+        .filter((p) => p.name && !p.host && p.name !== '主持人')
+        .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+      $('online-count').innerText = all.filter((p) => p.online).length;
+      const el = $('score-list');
+      if (!all.length) { el.innerHTML = '<div class="empty-hint">尚無積分資料</div>'; return; }
+      el.innerHTML = all.slice(0, 10).map((p, i) => `
+        <div class="score-row ${i === 0 && p.score > 0 ? 'first' : ''}">
+          <span class="nm">${i + 1}. ${i === 0 && p.score > 0 ? '👑 ' : ''}${escapeHtml(p.name)}</span>
+          <span class="sc">${p.score}</span>
+        </div>`).join('');
+    }
+
+    function applyRoom(code) {
+      roomId = sanitizeRoom(code);
+      $('disp-room').innerText = roomId;
+      $('room-input').value = roomId;
+      try { localStorage.setItem('display-room', roomId); } catch (e) {}
+      try { history.replaceState(null, '', `?room=${encodeURIComponent(roomId)}`); } catch (e) {}
+      if (offRoom) offRoom();
+      if (offPlayers) offPlayers();
+      prevState = 'locked'; prevBuzzCount = 0; lastSlotSig = '';
+      $('disp-question').textContent = '等待主持人出題…';
+      $('q-counter').textContent = '活動準備中';
+      $('online-count').innerText = '0';
+      $('score-list').innerHTML = '<div class="empty-hint">尚無積分資料</div>';
+      renderSlots([], null);
+      lastSlotSig = ''; // 讓第一筆資料能正常渲染卡槽
+      offRoom = onValue(ref(db, `rooms/${roomId}`), (snap) => renderRoom(snap.val() || {}));
+      offPlayers = onValue(ref(db, `rooms/${roomId}/players`), (snap) => renderPlayers(snap.val() || {}));
+    }
+
+    $('room-apply').addEventListener('click', () => applyRoom($('room-input').value));
+    $('room-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') applyRoom($('room-input').value); });
+
+    const initial = new URLSearchParams(location.search).get('room')
+      || (() => { try { return localStorage.getItem('display-room'); } catch (e) { return null; } })()
+      || 'PARTY50';
+    applyRoom(initial);
+  </script>
+</body>
+</html>
