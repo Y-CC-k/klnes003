@@ -135,10 +135,6 @@
         <button class="btn" id="host-reset-score-btn" style="background:#0369a1; margin:0; padding:10px 6px; font-size:13px;">🔄 重置積分</button>
         <button class="btn" id="host-clear-btn" style="background:#7f1d1d; border:1px solid #ef4444; margin:0; padding:10px 6px; font-size:13px;">🧹 結束清場</button>
       </div>
-      <div style="display: flex; gap: 8px;">
-        <input type="text" id="clear-room-input" placeholder="輸入要清除的其他房號..." style="margin:0; text-align:left;" />
-        <button class="btn" id="host-clear-room-btn" style="width: auto; margin:0; white-space:nowrap; background:#7f1d1d; border:1px solid #ef4444;">🗑️ 清除該房號</button>
-      </div>
       <div style="display: flex; gap: 8px; align-items: center;">
         <input type="text" id="display-url-input" readonly title="大眾觀看畫面網址（已帶目前房號）" style="margin:0; text-align:left; font-size:13px;" />
         <button class="btn" id="host-open-display-btn" style="width: auto; margin:0; white-space:nowrap; background:#7c3aed;">🖥️ 開啟大眾觀看</button>
@@ -154,6 +150,10 @@
       <div class="panel">
         <h3><span>🏠 各房間人數</span><span>含本房 · 有主持人不清</span></h3>
         <div id="rooms-list" class="roster-scroll" style="min-height:0; max-height:240px;"><div class="empty-hint">尚無房間資料</div></div>
+        <div style="display: flex; gap: 8px; margin-top: 10px;">
+          <input type="text" id="clear-room-input" placeholder="輸入要清除的其他房號..." style="margin:0; text-align:left;" />
+          <button class="btn" id="host-clear-room-btn" style="width: auto; margin:0; white-space:nowrap; background:#7f1d1d; border:1px solid #ef4444;">🗑️ 清除該房號</button>
+        </div>
       </div>
     </div>
 
