@@ -152,7 +152,7 @@
       <div class="panel">
         <h3><span>📥 匯入題庫（CSV）</span><span>已匯入 <b id="bank-count" style="color:#4ade80;">0</b> 題 · 本機保存</span></h3>
         <input type="file" id="csv-file-input" accept=".csv,text/csv" style="text-align:left; font-size:13px;" />
-        <div style="font-size:12px; color:#94a3b8; margin:2px 0 8px;">格式：無表頭時整行即一題（逗號照原樣保留）；有表頭時可用「題目，答案」兩欄。點選下方題目即可出題，也會加入「下一題」輪播。</div>
+        <div style="font-size:12px; color:#94a3b8; margin:2px 0 8px;">格式：無表頭時每行一題，逗號後段落依序改為選項 (1)(2)(3)(4)；有表頭時用「題目、選項、答案」各欄。點選下方題目即可出題，也會加入「下一題」輪播。</div>
         <div id="bank-list" class="roster-scroll" style="min-height:0; max-height:180px;"><div class="empty-hint">尚未匯入題目</div></div>
       </div>
 
@@ -800,6 +800,11 @@
       if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
       return rows;
     }
+    function formatOptions(q, options) {
+      const opts = options.map((s) => String(s).trim()).filter((s) => s !== '');
+      if (!opts.length) return q;
+      return q + ' ' + opts.map((o, i) => `(${i + 1})${o}`).join(' ');
+    }
     function csvToQuestions(text) {
       if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
       const lines = text.split(/\r?\n/).map((s) => s.trim()).filter((s) => s !== '');
@@ -808,17 +813,24 @@
       const firstCells = (parseCsv(lines[0])[0] || []).map((c) => String(c).trim().toLowerCase());
       const qi = firstCells.findIndex((c) => ['題目', '問題', 'question', 'title'].includes(c));
       if (qi < 0) {
-        // 無表頭：整行皆為題目（逗號照原樣保留；整行被引號包覆時取引號內文字）
-        return lines.map((l) => (l.startsWith('"') ? String((parseCsv(l)[0] || [''])[0]).trim() : l)).filter((s) => s !== '');
+        // 無表頭：每行一題。逗號分隔 ≥3 段時，第一段是題目、其餘依序改為 (1)(2)(3)(4) 選項；
+        // 只有 1 段或 1 個逗號（2 段）視為題目內文，整行原樣保留；整行被引號包覆時取引號內文字
+        return lines.map((l) => {
+          const cells = (parseCsv(l)[0] || []).map((c) => String(c).trim());
+          if (cells.length >= 3 && cells[0]) return formatOptions(cells[0], cells.slice(1));
+          return cells.length === 1 ? cells[0] : l;
+        }).filter((s) => s !== '');
       }
       const ai = firstCells.findIndex((c) => ['答案', 'answer'].includes(c));
+      const optionIdxs = firstCells.map((c, idx) => idx).filter((idx) => idx !== qi && idx !== ai);
       const rows = parseCsv(text).filter((r) => r.some((c) => String(c).trim() !== ''));
       const out = [];
       for (let i = 1; i < rows.length; i++) {
         const q = String(rows[i][qi] ?? '').trim();
         if (!q) continue;
+        const base = formatOptions(q, optionIdxs.map((idx) => rows[i][idx] ?? ''));
         const a = ai >= 0 ? String(rows[i][ai] ?? '').trim() : '';
-        out.push(a && !q.includes('答案') ? `${q}（答案：${a}）` : q);
+        out.push(a && !base.includes('答案') ? `${base}（答案：${a}）` : base);
       }
       return out;
     }
