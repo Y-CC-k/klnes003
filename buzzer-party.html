@@ -72,6 +72,8 @@
       .layout-main { flex-direction: column; }
       .roster-panel { width: auto; position: static; height: auto; }
       .roster-scroll { max-height: 300px; min-height: 120px; }
+      /* 手機版參賽者：主欄（題目＋大按鈕）優先，名單往後，避免一進場先捲過名單 */
+      #game-screen.player-mode .main-col { order: -1; }
     }
     .panel { background: #1e293b; padding: 15px; border-radius: 12px; border: 1px solid #334155; }
     .panel h3 { margin: 0 0 10px 0; font-size: 15px; color: #94a3b8; border-bottom: 1px solid #334155; padding-bottom: 8px; display: flex; justify-content: space-between; }
@@ -334,6 +336,9 @@
       const cleaned = (id || "PARTY50").trim().replace(/[.#$[\]/]/g, "_").slice(0, 32) || "PARTY50";
       return cleaned === '_index' ? '_index_room' : cleaned; // _index 是房號索引專用
     }
+    // 參賽者專用連結：網址帶 ?room=房號 時自動填入登入房號欄（傳連結給參賽者即可）
+    const urlRoom = new URLSearchParams(location.search).get('room');
+    if (urlRoom) $('room-input').value = sanitizeRoom(urlRoom);
 
     // ---------- 入場 ----------
     $('join-player-btn').addEventListener('click', () => enterRoom(false));
@@ -370,6 +375,7 @@
       } else {
         $('player-area').style.display = 'flex';
       }
+      $('game-screen').classList.toggle('player-mode', !isHost);
       placePanelsForRole();
 
       // 登記玩家（用 update 保留可能已存在的分數），離線時自動標記
@@ -477,6 +483,7 @@
       penaltyUntil = 0;
       sessionSavedAt = 0;
 
+      $('game-screen').classList.remove('player-mode');
       $('game-screen').style.display = 'none';
       $('login-screen').style.display = 'flex';
       $('host-area').style.display = 'none';
