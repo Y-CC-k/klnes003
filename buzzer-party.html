@@ -137,6 +137,7 @@
     <div id="player-area">
       <button id="buzz-btn" class="state-locked">🔒 等待主持人開放</button>
       <div style="font-size:12px; color:#64748b; margin-top:8px;">⚠️ 開放前搶按視為犯規，將冷卻 3 秒</div>
+      <button class="btn" id="logout-btn" style="background:#475569; margin-top:10px; font-size:14px;">🚪 登出離場</button>
     </div>
 
     <!-- 下方雙欄（主欄內）：搶答手速榜 + 積分榜 -->
@@ -535,6 +536,19 @@
       }
     });
 
+    // ---------- 參賽者登出（自願離場；主持人仍只以清場離場） ----------
+    $('logout-btn').addEventListener('click', async () => {
+      if (!joined || isHost) return;
+      if (!confirm('確定登出離場？將從參賽名單移除，重新入場會是新的參賽者身分（積分重新計算）。')) return;
+      try {
+        if (myPlayerRef) onDisconnect(myPlayerRef).cancel();
+        await update(roomRef, { [`buzzers/${myId}`]: null }); // 自己的搶答紀錄一併移除
+        if (myPlayerRef) await set(myPlayerRef, null);          // 從參賽名單刪除自己
+      } catch (e) { console.error('登出清除失敗:', e); }
+      exitToLogin();
+      myId = 'p_' + Math.random().toString(36).substring(2, 9); // 下次入場是全新身分
+    });
+
     // ---------- 主持人控制台 ----------
     $('host-next-btn').addEventListener('click', async () => {
       if (!isHost) return;
@@ -575,8 +589,9 @@
       await update(roomRef, { state: 'locked', buzzers: null, picking: { ids: chosen.map((c) => c.id), ts: Date.now() } });
       await new Promise((r) => setTimeout(r, 2600));
       // 階段二：閃動結束，把 3 人依點選順序呈現在手速榜
+      const eligible = chosen.filter((c) => lastPlayers[c.id] && lastPlayers[c.id].online); // 點選途中登出者不列入
       const buzzers = {};
-      chosen.forEach((c, i) => { buzzers[c.id] = { name: c.name, ts: Date.now() + i, via: 'random' }; });
+      eligible.forEach((c, i) => { buzzers[c.id] = { name: c.name, ts: Date.now() + i, via: 'random' }; });
       await update(roomRef, { buzzers, picking: null });
     });
 
