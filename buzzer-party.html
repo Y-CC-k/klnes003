@@ -20,6 +20,18 @@
 
     /* 主遊戲畫面 */
     #game-screen { display: none; flex-direction: column; flex: 1; max-width: 1180px; width: 100%; margin: 0 auto; padding: 15px; }
+    /* 主持人模式：搶答/積分排行移右側置頂 */
+    #game-screen.host-layout { max-width: 1540px; }
+    .rank-rail { width: 340px; flex-shrink: 0; display: none; flex-direction: column; gap: 15px; position: sticky; top: 15px; height: calc(100vh - 30px); overflow-y: auto; }
+    @media (max-width: 1250px) {
+      #game-screen.host-layout .roster-panel { width: 250px; }
+      #game-screen.host-layout .rank-rail { width: 280px; }
+    }
+    @media (max-width: 900px) {
+      #game-screen.host-layout .layout-main { flex-direction: column; }
+      #game-screen.host-layout .roster-panel { width: auto; position: static; height: auto; }
+      #game-screen.host-layout .rank-rail { width: auto; position: static; height: auto; overflow: visible; }
+    }
     .header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 12px 16px; border-radius: 12px; margin-bottom: 12px; border: 1px solid #334155; }
 
     /* 題目區 */
@@ -164,8 +176,8 @@
       <button class="btn" id="logout-btn" style="background:#475569; margin-top:10px; font-size:14px;">🚪 登出離場</button>
     </div>
 
-    <!-- 下方雙欄（主欄內）：搶答手速榜 + 積分榜 -->
-    <div class="grid-2col">
+    <!-- 下方雙欄（主欄內）：搶答手速榜 + 積分榜（主持人模式移至右側置頂欄） -->
+    <div class="grid-2col" id="bottom-grid">
       <div class="panel">
         <h3><span>⚡ 搶答手速榜 (限前 3 名)</span><span style="color:#eab308;">滿3人自動截斷</span></h3>
         <div id="buzz-list"><div class="empty-hint">尚無人搶答</div></div>
@@ -178,6 +190,9 @@
       </div>
     </div>
       </div><!-- /main-col -->
+
+      <!-- 右側置頂欄（僅主持人）：搶答排行 + 積分排行 -->
+      <aside id="rank-rail" class="rank-rail"></aside>
     </div><!-- /layout-main -->
   </div><!-- /game-screen -->
 
@@ -293,6 +308,25 @@
     const $ = (id) => document.getElementById(id);
     const buzzBtn = $('buzz-btn');
 
+    // 搶答榜/積分榜面板位置：主持人移右側置頂欄，參賽者留下方雙欄
+    const buzzPanel = $('buzz-list').closest('.panel');
+    const scorePanel = $('score-list').closest('.panel');
+    const bottomGrid = $('bottom-grid');
+    const rankRail = $('rank-rail');
+    function placePanelsForRole() {
+      if (isHost) {
+        rankRail.appendChild(buzzPanel);
+        rankRail.appendChild(scorePanel);
+        rankRail.style.display = 'flex';
+        $('game-screen').classList.add('host-layout');
+      } else {
+        bottomGrid.appendChild(buzzPanel);
+        bottomGrid.appendChild(scorePanel);
+        rankRail.style.display = 'none';
+        $('game-screen').classList.remove('host-layout');
+      }
+    }
+
     function escapeHtml(str) {
       return String(str ?? "").replace(/[&<>"']/g, (c) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -339,6 +373,7 @@
       } else {
         $('player-area').style.display = 'flex';
       }
+      placePanelsForRole();
 
       // 登記玩家（用 update 保留可能已存在的分數），離線時自動標記
       // 主持人只是管理者，不登記為玩家，避免出現在排行榜上
@@ -435,6 +470,7 @@
       if (myHostRef) { try { onDisconnect(myHostRef).cancel(); } catch (e) {} myHostRef = null; }
       joined = false;
       isHost = false;
+      placePanelsForRole(); // 面板移回下方雙欄預設位置
       currentState = 'locked';
       lastBuzzers = {};
       lastPicking = null;
