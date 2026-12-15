@@ -162,10 +162,6 @@
       <div class="panel">
         <h3><span>🏠 各房間人數</span><span>含本房 · 有主持人不清</span></h3>
         <div id="rooms-list" class="roster-scroll" style="min-height:0; max-height:240px;"><div class="empty-hint">尚無房間資料</div></div>
-        <div style="display: flex; gap: 8px; margin-top: 10px;">
-          <input type="text" id="clear-room-input" placeholder="輸入要清除的其他房號..." style="margin:0; text-align:left;" />
-          <button class="btn" id="host-clear-room-btn" style="width: auto; margin:0; white-space:nowrap; background:#7f1d1d; border:1px solid #ef4444;">🗑️ 清除該房號</button>
-        </div>
       </div>
     </div>
 
@@ -739,12 +735,6 @@
       alert(`房號 ${target} 的資料已清除。`);
       return true;
     }
-    $('host-clear-room-btn').addEventListener('click', async () => {
-      if (!isHost) return;
-      const raw = $('clear-room-input').value.trim();
-      if (!raw) { $('clear-room-input').focus(); return; }
-      if (await clearRoomByCode(raw)) $('clear-room-input').value = '';
-    });
     // 各房間總覽的逐列清除按鈕（有主持人的房間按鈕已停用，仍做雙重檢查）
     $('rooms-list').addEventListener('click', async (e) => {
       if (!isHost) return;
@@ -775,8 +765,6 @@
         try { document.execCommand('copy'); alert('已複製大眾觀看網址'); } catch (err) {}
       }
     });
-    $('clear-room-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('host-clear-room-btn').click(); });
-
     // ---------- CSV 題庫匯入（存本機，點選即出題，並加入「下一題」輪播） ----------
     let importedBank = [];
     function loadBank() {
