@@ -73,6 +73,7 @@
     .score-btns button { padding: 4px 8px; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; margin-left: 4px; }
     .btn-plus { background: #22c55e; color: #000; }
     .btn-minus { background: #ef4444; color: #fff; }
+    .btn-minus:disabled { opacity: 0.35; cursor: not-allowed; }
     .offline { opacity: 0.45; }
     .roster-scroll { flex: 1; overflow-y: auto; min-height: 260px; }
     /* 亂數點選閃動 */
@@ -94,6 +95,7 @@
       <input type="text" id="name-input" placeholder="輸入你的大名 / 桌號" maxlength="12" />
       <button class="btn btn-player" id="join-player-btn">🙋 參賽者入場</button>
       <button class="btn btn-host" id="join-host-btn">👑 主持人控制台</button>
+      <p style="margin:12px 0 0;"><a href="index.html" style="color:#94a3b8; font-size:13px; text-decoration:none;">🏠 回主選單</a></p>
     </div>
   </div>
 
@@ -134,6 +136,10 @@
       <div style="display: flex; gap: 8px;">
         <input type="text" id="clear-room-input" placeholder="輸入要清除的其他房號..." style="margin:0; text-align:left;" />
         <button class="btn" id="host-clear-room-btn" style="width: auto; margin:0; white-space:nowrap; background:#7f1d1d; border:1px solid #ef4444;">🗑️ 清除該房號</button>
+      </div>
+      <div class="panel">
+        <h3><span>🏠 各房間人數</span><span>含本房 · 有主持人不清</span></h3>
+        <div id="rooms-list" class="roster-scroll" style="min-height:0; max-height:240px;"><div class="empty-hint">尚無房間資料</div></div>
       </div>
     </div>
 
@@ -259,7 +265,11 @@
     let isExiting = false;
     let offRoom = null;
     let offPlayers = null;
+    let offIndex = null;
+    const roomListeners = new Map();    // 房號索引逐房監聽 {code: unsub}
     let myPlayerRef = null;
+    let myHostRef = null;
+    let lastRooms = {};                 // 各房間最新資料（主持人總覽用）
     function saveSession() {
       if (!joined) return;
       sessionSavedAt = Date.now();
@@ -276,7 +286,8 @@
     }
     // Firebase 路徑不允許 . # $ [ ] / ，房號自動清洗
     function sanitizeRoom(id) {
-      return (id || "PARTY50").trim().replace(/[.#$[\]/]/g, "_").slice(0, 32) || "PARTY50";
+      const cleaned = (id || "PARTY50").trim().replace(/[.#$[\]/]/g, "_").slice(0, 32) || "PARTY50";
+      return cleaned === '_index' ? '_index_room' : cleaned; // _index 是房號索引專用
     }
 
     // ---------- 入場 ----------
@@ -323,12 +334,20 @@
             name: myName, online: true, isHost: false, ts: serverTimestamp()
           });
           onDisconnect(myPlayerRef).update({ online: false });
+        } else {
+          // 登記主持人 presence：供「各房間人數」總覽與「清除房號前檢查該房有無主持人」判斷
+          myHostRef = ref(db, `rooms/${roomId}/host`);
+          await update(myHostRef, { id: myId, name: myName, online: true, ts: serverTimestamp() });
+          onDisconnect(myHostRef).update({ online: false });
         }
         saveSession(); // 存下身分：重新整理後自動回到同一房間，積分也保留（同一 myId）
       } catch (err) {
         console.error(err);
         if (!identity) alert("無法連線到 Firebase，請確認 Realtime Database 已建立且規則允許讀寫。");
       }
+
+      // 登記房號索引（寫在 rooms/_index 下，供主持人總覽發現各房間，沿用既有讀寫規則）
+      update(ref(db, `rooms/_index/rooms/${roomId}`), { ts: serverTimestamp() }).catch(() => {});
 
       // 監聽房間狀態（題目 / 開放鎖定 / 搶答 / 清場）
       offRoom = onValue(roomRef, (snap) => renderRoom(snap.val() || {}));
@@ -337,6 +356,35 @@
         lastPlayers = snap.val() || {};
         renderPlayers();
       });
+
+      // 主持人專用：從房號索引發現各房間，逐房監聽人數與主持人 presence（不需上層 rooms 讀取權限）
+      if (isHost) {
+        offIndex = onValue(ref(db, 'rooms/_index/rooms'), (snap) => {
+          const codes = new Set(Object.keys(snap.val() || {}));
+          codes.add(roomId);
+          codes.delete('_index');
+          for (const code of codes) {
+            if (roomListeners.has(code)) continue;
+            const unsub = onValue(ref(db, `rooms/${code}`), (s) => {
+              const v = s.val();
+              if (v) lastRooms[code] = v; else delete lastRooms[code];
+              renderRooms();
+            });
+            roomListeners.set(code, unsub);
+          }
+          for (const code of [...roomListeners.keys()]) {
+            if (!codes.has(code)) {
+              try { roomListeners.get(code)(); } catch (e) {}
+              roomListeners.delete(code);
+              delete lastRooms[code];
+            }
+          }
+          renderRooms();
+        }, () => {
+          const el = $('rooms-list');
+          if (el) el.innerHTML = '<div class="empty-hint">⚠️ 無法讀取房間索引，請檢查資料庫規則（rooms/_index 需可讀寫）</div>';
+        });
+      }
 
       // 主持人第一次進場：先把進場前已離線的參賽者一律清掉離場（寫入 hostEnteredAt 後不再重複執行）
       if (isHost) {
@@ -363,13 +411,18 @@
       try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
       try { if (offRoom) offRoom(); } catch (e) {}
       try { if (offPlayers) offPlayers(); } catch (e) {}
+      try { if (offIndex) offIndex(); } catch (e) {}
+      roomListeners.forEach((unsub) => { try { unsub(); } catch (e) {} });
+      roomListeners.clear();
       if (myPlayerRef) { try { onDisconnect(myPlayerRef).cancel(); } catch (e) {} myPlayerRef = null; }
+      if (myHostRef) { try { onDisconnect(myHostRef).cancel(); } catch (e) {} myHostRef = null; }
       joined = false;
       isHost = false;
       currentState = 'locked';
       lastBuzzers = {};
       lastPicking = null;
       lastPlayers = {};
+      lastRooms = {};
       lastQCounter = 0;
       penaltyUntil = 0;
       sessionSavedAt = 0;
@@ -615,20 +668,35 @@
       if (!isHost) return;
       if (!confirm('確定結束活動並清場？所有人將離場，積分與搶答資料會被清除，無法復原。')) return;
       await set(playersRef, null);
-      await update(roomRef, { state: 'locked', question: '', qCounter: 0, buzzers: null, picking: null, hostEnteredAt: null, clearedAt: serverTimestamp() });
+      await update(roomRef, { state: 'locked', question: '', qCounter: 0, buzzers: null, picking: null, hostEnteredAt: null, host: null, clearedAt: serverTimestamp() });
     });
 
-    // 清除其他房號：把指定房間整個清空（只留 clearedAt，該房玩家監聽到後自動離場）；不能清除目前房間
+    // 清除其他房號：把指定房間整個清空（只留 clearedAt，該房玩家監聽到後自動離場）；
+    // 不能清除目前房間；該房有主持人在場時不清理
+    async function clearRoomByCode(raw) {
+      const target = sanitizeRoom(raw);
+      if (target === roomId) { alert('這是目前活動房間，請使用上方「結束活動並清場」。'); return false; }
+      if (!confirm(`確定清除房號「${target}」的全部資料？該房間所有玩家將離場，資料無法復原。`)) return false;
+      const snap = await get(ref(db, `rooms/${target}`));
+      const data = snap.val() || {};
+      if (data.host && data.host.online) { alert(`房號 ${target} 有主持人在場，無法清除。`); return false; }
+      await set(ref(db, `rooms/${target}`), { clearedAt: serverTimestamp() });
+      try { await set(ref(db, `rooms/_index/rooms/${target}`), null); } catch (e) {}
+      alert(`房號 ${target} 的資料已清除。`);
+      return true;
+    }
     $('host-clear-room-btn').addEventListener('click', async () => {
       if (!isHost) return;
       const raw = $('clear-room-input').value.trim();
       if (!raw) { $('clear-room-input').focus(); return; }
-      const target = sanitizeRoom(raw);
-      if (target === roomId) { alert('這是目前活動房間，請使用上方「結束活動並清場」。'); return; }
-      if (!confirm(`確定清除房號「${target}」的全部資料？該房間所有玩家將離場，資料無法復原。`)) return;
-      await set(ref(db, `rooms/${target}`), { clearedAt: serverTimestamp() });
-      $('clear-room-input').value = '';
-      alert(`房號 ${target} 的資料已清除。`);
+      if (await clearRoomByCode(raw)) $('clear-room-input').value = '';
+    });
+    // 各房間總覽的逐列清除按鈕（有主持人的房間按鈕已停用，仍做雙重檢查）
+    $('rooms-list').addEventListener('click', async (e) => {
+      if (!isHost) return;
+      const btn = e.target.closest('button[data-room]');
+      if (!btn || btn.disabled) return;
+      await clearRoomByCode(btn.dataset.room);
     });
     $('clear-room-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('host-clear-room-btn').click(); });
 
@@ -643,6 +711,38 @@
     }
     $('update-q-btn').addEventListener('click', submitCustomQuestion);
     $('question-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitCustomQuestion(); });
+
+    // ---------- 各房間人數總覽（主持人專用） ----------
+    function renderRooms() {
+      const el = $('rooms-list');
+      if (!el) return;
+      const rows = Object.keys(lastRooms || {}).map((code) => {
+        const room = lastRooms[code] || {};
+        const players = Object.values(room.players || {}).filter((p) => p && p.name && !p.isHost && p.name !== '主持人');
+        return {
+          code,
+          total: players.length,
+          online: players.filter((p) => p.online).length,
+          hostOnline: !!(room.host && room.host.online),
+          isCurrent: code === roomId
+        };
+      }).filter((r) => r.code !== '_index' && (r.isCurrent || r.total > 0 || r.hostOnline))
+        .sort((a, b) => (Number(b.isCurrent) - Number(a.isCurrent)) || (b.online - a.online) || (b.total - a.total) || a.code.localeCompare(b.code));
+
+      if (!rows.length) {
+        el.innerHTML = '<div class="empty-hint">尚無房間資料</div>';
+        return;
+      }
+      el.innerHTML = rows.map((r) => `
+        <div class="list-item">
+          <span class="who"><span class="nm"><b>${escapeHtml(r.code)}</b>${r.isCurrent ? ' <span style="font-size:11px;color:#38bdf8;">本房</span>' : ''}</span></span>
+          <span style="display:flex; align-items:center; gap:8px;">
+            <span style="font-size:12px; color:#94a3b8; white-space:nowrap;">在線 ${r.online} · 共 ${r.total}</span>
+            <span style="font-size:12px; color:${r.hostOnline ? '#fbbf24' : '#64748b'}; white-space:nowrap;">${r.hostOnline ? '👑 有主持人' : '無主持人'}</span>
+            ${r.isCurrent ? '' : `<button class="btn-minus" data-room="${escapeHtml(r.code)}" ${r.hostOnline ? 'disabled title="該房有主持人，無法清除"' : ''}>清除</button>`}
+          </span>
+        </div>`).join('');
+    }
 
     // ---------- 參賽人員名單（左側，全部參賽者） ----------
     function renderRoster(all) {

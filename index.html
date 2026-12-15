@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>活動與班級工具主選單</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+    .card { background: #1e293b; padding: 28px 24px; border-radius: 16px; width: 100%; max-width: 460px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid #334155; }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .sub { color: #94a3b8; font-size: 13px; margin-bottom: 20px; }
+    .menu-btn { display: block; padding: 20px 16px; border-radius: 14px; font-size: 20px; font-weight: 900; color: #fff; text-decoration: none; margin-bottom: 14px; transition: 0.15s; }
+    .menu-btn small { display: block; font-size: 13px; font-weight: 400; opacity: 0.85; margin-top: 6px; }
+    .menu-btn:hover { filter: brightness(1.15); }
+    .menu-btn:active { transform: scale(0.98); }
+    .btn-buzzer { background: #2563eb; }
+    .btn-class { background: #2e7d32; }
+    .foot { color: #64748b; font-size: 12px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🏟️🎓 工具主選單</h1>
+    <div class="sub">選擇要使用的系統</div>
+
+    <a class="menu-btn btn-buzzer" href="buzzer-party.html">
+      🏟️ 50 人搶答系統
+      <small>即時搶答（前 3 名截斷）· 亂數點選 · 積分排行（當次）· 房間管理</small>
+    </a>
+
+    <a class="menu-btn btn-class" href="classroom/index.html">
+      🎓 班級點名系統
+      <small>點名 · 加分 · 抽籤 · 座位表 · 統計 · 考試</small>
+    </a>
+
+    <div class="foot">兩個系統互相獨立，點選後進入各系統（需登入／入場）</div>
+  </div>
+</body>
+</html>
