@@ -152,7 +152,7 @@
       <div class="panel">
         <h3><span>📥 匯入題庫（CSV）</span><span>已匯入 <b id="bank-count" style="color:#4ade80;">0</b> 題 · 本機保存</span></h3>
         <input type="file" id="csv-file-input" accept=".csv,text/csv" style="text-align:left; font-size:13px;" />
-        <div style="font-size:12px; color:#94a3b8; margin:2px 0 8px;">格式：無表頭時每行一題，逗號後段落依序改為選項 (1)(2)(3)(4)；有表頭時用「題目、選項、答案」各欄。點選下方題目即可出題，也會加入「下一題」輪播。</div>
+        <div style="font-size:12px; color:#94a3b8; margin:2px 0 8px;">格式：無表頭時每行一題，逗號後段落依序改為選項 (1)(2)(3)(4)；有表頭時用「題目、選項、答案」各欄。點選下方題目會帶入上方手動輸入欄（可修改後按「送出題目」出題），也會加入「下一題」輪播。</div>
         <div id="bank-list" class="roster-scroll" style="min-height:0; max-height:180px;"><div class="empty-hint">尚未匯入題目</div></div>
       </div>
 
@@ -773,7 +773,7 @@
         try { document.execCommand('copy'); alert('已複製大眾觀看網址'); } catch (err) {}
       }
     });
-    // ---------- CSV 題庫匯入（存本機，點選即出題，並加入「下一題」輪播） ----------
+    // ---------- CSV 題庫匯入（存本機，點選題目帶入手動輸入欄，並加入「下一題」輪播） ----------
     let importedBank = [];
     function loadBank() {
       try { importedBank = JSON.parse(localStorage.getItem(`buzzer-bank-v1:${roomId}`)) || []; } catch (e) { importedBank = []; }
@@ -876,7 +876,10 @@
       const qBtn = e.target.closest('button[data-bank-idx]');
       if (qBtn) {
         const text = importedBank[Number(qBtn.dataset.bankIdx)];
-        if (text) await update(roomRef, { question: text, state: 'locked', qCounter: lastQCounter + 1, buzzers: null, picking: null }); // 點選即出題
+        if (text) {
+          $('question-input').value = text; // 帶入上方手動輸入欄，可修改後按「送出題目」才出題
+          $('question-input').focus();
+        }
       }
     });
 
