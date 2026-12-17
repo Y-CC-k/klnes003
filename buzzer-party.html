@@ -6,7 +6,7 @@
   <title>50人大型活動即時搶答系統</title>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
-    body { margin: 0; background: #0f172a; color: #fff; display: flex; flex-direction: column; min-height: 100vh; }
+    body { margin: 0; background: radial-gradient(1200px 600px at 50% -10%, #1e293b 0%, #0f172a 55%); color: #fff; display: flex; flex-direction: column; min-height: 100vh; }
 
     /* 登入大廳 */
     #login-screen { display: flex; flex-direction: column; justify-content: center; align-items: center; flex: 1; padding: 20px; }
@@ -32,7 +32,7 @@
       #game-screen.host-layout .roster-panel { width: auto; position: static; height: auto; }
       #game-screen.host-layout .rank-rail { width: auto; position: static; height: auto; overflow: visible; }
     }
-    .header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 12px 16px; border-radius: 12px; margin-bottom: 12px; border: 1px solid #334155; }
+    .header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 12px 16px; border-radius: 12px; margin-bottom: 12px; border: 1px solid #334155; position: sticky; top: 15px; z-index: 5; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
 
     /* 題目區 */
     .question-box { background: #1e293b; padding: 18px; border-radius: 12px; text-align: center; margin-bottom: 15px; border: 1px solid #334155; }
@@ -54,7 +54,7 @@
     @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7); } 70% { box-shadow: 0 0 0 18px rgba(22, 163, 74, 0); } 100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); } }
 
     /* 主持人控制台 */
-    #host-area { display: none; flex-direction: column; gap: 10px; margin-bottom: 15px; }
+    #host-area { display: none; flex-direction: column; gap: 10px; margin-bottom: 15px; background: rgba(30,41,59,0.55); border: 1px dashed #475569; border-radius: 14px; padding: 12px; }
     .host-controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
     .btn-next { background: #7c3aed; font-size: 15px; padding: 14px 8px; }
     .btn-open { background: #16a34a; font-size: 15px; padding: 14px 8px; }
@@ -75,7 +75,7 @@
       /* 手機版參賽者：主欄（題目＋大按鈕）優先，名單往後，避免一進場先捲過名單 */
       #game-screen.player-mode .main-col { order: -1; }
     }
-    .panel { background: #1e293b; padding: 15px; border-radius: 12px; border: 1px solid #334155; }
+    .panel { background: #1e293b; padding: 15px; border-radius: 12px; border: 1px solid #334155; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
     .panel h3 { margin: 0 0 10px 0; font-size: 15px; color: #94a3b8; border-bottom: 1px solid #334155; padding-bottom: 8px; display: flex; justify-content: space-between; }
 
     .list-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: #0f172a; border-radius: 8px; margin-bottom: 6px; font-size: 14px; }
@@ -90,6 +90,13 @@
     .btn-minus:disabled { opacity: 0.35; cursor: not-allowed; }
     .offline { opacity: 0.45; }
     .roster-scroll { flex: 1; overflow-y: auto; min-height: 260px; }
+    .roster-scroll::-webkit-scrollbar { width: 8px; }
+    .roster-scroll::-webkit-scrollbar-thumb { background: #475569; border-radius: 8px; }
+    input:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
+    details.host-details summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; font-weight: 800; color: #cbd5e1; list-style: none; }
+    details.host-details summary::-webkit-details-marker { display: none; }
+    details.host-details summary .sum-hint { font-size: 12px; color: #94a3b8; font-weight: 400; }
+    details.host-details[open] summary { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #334155; }
     /* 亂數點選閃動 */
     @keyframes pickflash { 0%, 100% { background: #0f172a; } 50% { background: rgba(234, 179, 8, 0.5); box-shadow: 0 0 0 2px #eab308 inset; } }
     .pick-flashing { animation: pickflash 0.45s infinite; }
@@ -149,12 +156,12 @@
         <button class="btn" id="host-reset-score-btn" style="background:#0369a1; margin:0; padding:10px 6px; font-size:13px;">🔄 重置積分</button>
         <button class="btn" id="host-clear-btn" style="background:#7f1d1d; border:1px solid #ef4444; margin:0; padding:10px 6px; font-size:13px;">🧹 結束清場</button>
       </div>
-      <div class="panel">
-        <h3><span>📥 匯入題庫（CSV）</span><span>已匯入 <b id="bank-count" style="color:#4ade80;">0</b> 題 · 本機保存</span></h3>
+      <details class="panel host-details">
+        <summary><span>📥 匯入題庫（CSV）</span><span class="sum-hint">已匯入 <b id="bank-count" style="color:#4ade80;">0</b> 題 · 本機保存 ▾</span></summary>
         <input type="file" id="csv-file-input" accept=".csv,text/csv" style="text-align:left; font-size:13px;" />
         <div style="font-size:12px; color:#94a3b8; margin:2px 0 8px;">格式：無表頭時每行一題，逗號後段落依序改為選項 (1)(2)(3)(4)；有表頭時用「題目、選項、答案」各欄。點選下方題目會帶入上方手動輸入欄（可修改後按「送出題目」出題），也會加入「下一題」輪播。</div>
         <div id="bank-list" class="roster-scroll" style="min-height:0; max-height:180px;"><div class="empty-hint">尚未匯入題目</div></div>
-      </div>
+      </details>
 
       <div class="panel">
         <h3><span>🏠 各房間人數</span><span>含本房 · 有主持人不清</span></h3>
